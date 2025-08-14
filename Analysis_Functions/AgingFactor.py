@@ -78,7 +78,7 @@ def aging_factor_analysis(df):
         group_sorted = group.sort_values('YearMonth')
         sales = group_sorted['Sale_Amount'].values
         periods = np.arange(len(sales)).reshape(-1, 1)
-        if len(sales) > 6:
+        if len(sales) > 1:
             model = LinearRegression().fit(periods, sales)
             slope = model.coef_[0]
             if slope > 0:
@@ -102,6 +102,10 @@ def aging_factor_analysis(df):
                 'Last_Sale_Date': last_sale_date
             })
     aging_trend_df = pd.DataFrame(aging_trends)
-    aging_trend_df = aging_trend_df.merge(name_map, on=['CustomerCode', 'Product_Code'], how='left')
+    if 'CustomerCode' in aging_trend_df.columns and 'CustomerCode' in name_map.columns:
+        aging_trend_df = aging_trend_df.merge(name_map, on=['CustomerCode', 'Product_Code'], how='left')
+    else:
+    # Sadece Product_Code ile merge et
+        aging_trend_df = aging_trend_df.merge(name_map, on=['Product_Code'], how='left')
     aging_trend_df.sort_values(by="Satış_Eğilimi", ascending=True, inplace=True)
     return aging_trend_df

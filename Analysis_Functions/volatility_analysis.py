@@ -22,9 +22,11 @@ def volatility_analysis(df):
         tuple: (volatility_cp, volatility_p)
             - volatility_cp (pd.DataFrame): Customer-Product based volatility results.
             - volatility_p (pd.DataFrame): Product based volatility results.
-    """
-    st.subheader("SATIŞ VOLATİLİTESİ ANALİZİ")
-
+    """   
+    #st.markdown(
+    #"<h1 style='font-size: 24px; color: #d32f2f;'>Satış Değişkenlik Analizi</h1>",
+    #unsafe_allow_html=True
+    #)
     # --- Customer-Product Based Volatility ---
     # Find last sale date for each customer-product group
     last_sale_dates_cp = (
@@ -55,9 +57,24 @@ def volatility_analysis(df):
     # Merge last sale dates and sort by CV
     volatility_cp = volatility_cp.merge(last_sale_dates_cp, on=['CustomerCode', 'Product_Code'], how='left')
     volatility_cp = volatility_cp.sort_values(by='coef_var', ascending=False)
-
+    """
     # Plot top 25 customer-product pairs by CV
-    st.markdown("### 1- Müşteri – Ürün Bazlı CV Analizi")
+    st.markdown(
+    "<h3 style='font-size: 16px; color: #000;'>Varyasyon katsayısı satışların ne kadar dalgalı ve öngörülemez olduğunu gösterir.</h3>",
+    unsafe_allow_html=True
+    )
+    st.markdown(
+    "<h4 style='font-size: 12px; color: #000;'>Düşük CV: Satışlar istikrarlı ve tahmin edilebilir.Yüksek CV: Satışlar çok değişken, riskli ve öngörülmesi zordur.Varyasyon katsayısı 0.5 ve üzeri müşteri-ürün çiftleri  satışları çok dalgalı ve öngörülmesi zor olan müşteri-ürün çiftlerini gösterir.Bu çiftlerde satışlar istikrarsızdır, risk yüksektir ve planlama yapmak zordur. </h4>",
+    unsafe_allow_html=True
+    )
+    st.markdown(
+    "<h4 style='font-size: 12px; color: #000;'>Yüksek CV: Satışlar çok değişken, riskli ve öngörülmesi zordur.Varyasyon katsayısı 0.5 ve üzeri müşteri-ürün çiftleri  satışları çok dalgalı ve öngörülmesi zor olan müşteri-ürün çiftlerini gösterir.Bu çiftlerde satışlar istikrarsızdır, risk yüksektir ve planlama yapmak zordur. </h4>",
+    unsafe_allow_html=True
+    )
+    st.markdown(
+    "<h2 style='font-size: 20px; color: #d32f2f;'>1-Müşteri -Ürün Bazlı Satış Değişkenlik Analizi </h2>",
+    unsafe_allow_html=True
+    )
     fig1, ax1 = plt.subplots(figsize=(20, 9))
     sns.barplot(
         data=volatility_cp.head(25),
@@ -74,16 +91,17 @@ def volatility_analysis(df):
     ax1.legend()
     plt.tight_layout()
     st.pyplot(fig1)
-
+    """
     # Display top 25 riskiest customer-product pairs in a table
     columns_cp = [
         'Product_Code', 'ProductName', 'CustomerCode', 'CustomerName',
         'coef_var', 'Customer_Product_Last_Sale_Date'
     ]
     top25_cp = volatility_cp[columns_cp].head(25)
+    """
     with st.expander("En Riskli 25 Müşteri – Ürün (CV En Yüksek)"):
         st.dataframe(top25_cp.reset_index(drop=True))
-
+    """
     # --- Product Based Volatility ---
     # Find last sale date for each product
     last_sale_dates_p = (
@@ -107,9 +125,12 @@ def volatility_analysis(df):
     # Merge last sale dates and sort by CV
     volatility_p = volatility_p.merge(last_sale_dates_p, on='Product_Code', how='left')
     volatility_p = volatility_p.sort_values(by='coef_var', ascending=False)
-
+    """
     # Plot top 25 products by CV
-    st.markdown("### 2-Ürün Bazlı CV Analizi")
+    st.markdown(
+    "<h2 style='font-size: 20px; color: #d32f2f;'>2-Ürün Bazlı Satış Değişkenlik Analizi </h2>",
+    unsafe_allow_html=True
+    )
     fig2, ax2 = plt.subplots(figsize=(20, 9))
     sns.barplot(
         data=volatility_p.head(25),
@@ -134,5 +155,5 @@ def volatility_analysis(df):
     ]
     with st.expander("Ürün Bazlı CV Verisi"):
         st.dataframe(volatility_p[columns_p])
-
+    """
     return volatility_cp, volatility_p

@@ -1,11 +1,18 @@
 import pandas as pd
 import pyodbc
+from datetime import datetime
+import os
+from dotenv import load_dotenv
+
+load_dotenv()  # .env dosyasını yükle
 
 def get_sales_data(option):
-    server = '192.168.2.214'
-    database = 'TEST'
-    username = 'NilayTest'
-    password = '1Y11m5egIoy13A'
+    server = os.getenv('DB_SERVER')
+    database = os.getenv('DB_NAME')
+    username = os.getenv('DB_USER')
+    password = os.getenv('DB_PASSWORD')
+
+    today = datetime.today().strftime('%Y-%m-%d')
 
     conn_str = (
         'DRIVER={ODBC Driver 17 for SQL Server};'
@@ -17,28 +24,21 @@ def get_sales_data(option):
 
     try:
         conn = pyodbc.connect(conn_str)
-        # option'a göre sorgu belirle
+
         if option == "Yurtiçi -Dipsos/Sachet":
-            query = "select * from allInvoices_bi where year(InvoiceDate) =2025"
+            query = f"EXEC abc_satis_tahmin @sachet = 1, @satis = 'yici', @startDate = '2013-01-01', @endDate = '{today}'"
         elif option == "Yurtiçi-Diğer Ürünler":
-            query = "SELECT * FROM sales_data WHERE Channel='Yurtiçi' AND ProductType='Diğer Ürünler'"
+            query = f"EXEC abc_satis_tahmin @sachet = 0, @satis = 'yici', @startDate = '2013-01-01', @endDate = '{today}'"
         elif option == "İhracat-Dipsos/Sachet":
-            query = "SELECT * FROM sales_data WHERE Channel='İhracat' AND ProductType='Dipsos/Sachet'"
+            query = f"EXEC abc_satis_tahmin @sachet = 1, @satis = 'ydisi', @startDate = '2013-01-01', @endDate = '{today}'"
         elif option == "İhracat-Diğer Ürünler":
-            query = "SELECT * FROM sales_data WHERE Channel='İhracat' AND ProductType='Diğer Ürünler'"
+            query = f"EXEC abc_satis_tahmin @sachet = 0, @satis = 'ydisi', @startDate = '2013-01-01', @endDate = '{today}'"
         else:
-            query = "SELECT * FROM sales_data"
+            query = f"EXEC abc_satis_tahmin @sachet = 2, @satis = 'hepsi', @startDate = '2013-01-01', @endDate = '{today}'"
+
         df = pd.read_sql(query, conn)
         conn.close()
-        return df
+        return df, None
+
     except Exception as e:
         return None, str(e)
-    
-"""
-    # Load dataset 
-uploaded_file = st.file_uploader("Excel dosyasını yükleyin", type=["xlsx"])
-if uploaded_file is not None:
-    df_raw = pd.read_excel(uploaded_file)
-
-
-"""

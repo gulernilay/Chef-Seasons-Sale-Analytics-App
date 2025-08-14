@@ -4,23 +4,8 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import streamlit as st
 
-
-# Helper function to create and display heatmaps in Streamlit
 def plot_heatmap(data, x_label, y_label, title, cmap='YlGnBu'):
-  """
-  Creates and displays a heatmap using Seaborn and Matplotlib, and renders it in a Streamlit app.
-
-  Parameters:
-    data (DataFrame or 2D array-like): The data to be visualized in the heatmap.
-    x_label (str): Label for the x-axis.
-    y_label (str): Label for the y-axis.
-    title (str): Title of the heatmap.
-    cmap (str, optional): Colormap to use for the heatmap. Defaults to 'YlGnBu'.
-
-  Displays:
-    - The heatmap plot in the Streamlit app.
-    - The title as a markdown header below the plot.
-  """
+  """Display a heatmap in Streamlit."""
   fig, ax = plt.subplots(figsize=(30, 20))
   sns.heatmap(data, cmap=cmap, annot=True, fmt=".1f", linewidths=0.1, ax=ax)
   ax.set_xlabel(x_label)
@@ -30,199 +15,263 @@ def plot_heatmap(data, x_label, y_label, title, cmap='YlGnBu'):
   st.pyplot(fig)
   st.markdown(f"## {title}")
 
+def analyze_seasonality(row, df_filtered):
+  if not np.issubdtype(df_filtered['Date'].dtype, np.datetime64):
+    df_filtered['Date'] = pd.to_datetime(df_filtered['Date'])
+  product_code = row.get('Product_Code', row.name)
+  product_sales = df_filtered[df_filtered['Product_Code'] == product_code]
+  month_count = product_sales['Date'].dt.to_period('M').nunique()
+  if month_count < 3:
+    return "Yeterli veri bulunamamıştır"
+  seasons = ['Kış', 'İlkbahar', 'Yaz', 'Sonbahar']
+  sales = {s: row.get(s, 0) for s in seasons}
+  max_val = max(sales.values())
+  if max_val == 0:
+    return "Hiç satış yok"
+  max_seasons = [s for s, v in sales.items() if v == max_val and v > 0]
+  zero_seasons = [s for s, v in sales.items() if v == 0]
+  sorted_sales = sorted(sales.items(), key=lambda x: x[1], reverse=True)
+  close_seasons = []
+  if len(sorted_sales) > 1 and sorted_sales[1][1] > 0:
+    if abs(sorted_sales[0][1] - sorted_sales[1][1]) / max(sorted_sales[0][1], 1) < 0.1:
+      close_seasons = [sorted_sales[0][0], sorted_sales[1][0]]
+  min_season, min_val = sorted_sales[-1]
+  avg_val = np.mean([v for v in sales.values() if v > 0])
+  if close_seasons and min_val < 0.6 * avg_val:
+    result = f"{' ve '.join(close_seasons)} ürünü, {min_season}da az satan"
+  elif close_seasons:
+    result = f"{' ve '.join(close_seasons)} ürünü"
+  elif len(max_seasons) == 1:
+    result = f"{max_seasons[0]} ürünü"
+  else:
+    result = f"{' ve '.join(max_seasons)} ürünü"
+  if len(zero_seasons) == 1 and len(max_seasons) == 1:
+    result = f"{max_seasons[0]}nda çok satan, {zero_seasons[0]}nda hiç satmayan"
+  elif zero_seasons:
+    result += f" ({', '.join(zero_seasons)}nde hiç satış yok)"
+  return result
 
-# Function to analyze seasonality, special day, channel, and price effects on product sales
-def check_seasonality_specialday_channel_price(df):
-  """
-  Analyzes seasonality, special day, channel, and price effects on product sales.
-  This function processes a sales DataFrame to:
-    - Calculate the first and last sale dates for each product.
-    - Filter products with recent sales (after or on "2024-06-01").
-    - Aggregate and display sales by season, special day, and channel for each product.
-    - Compute and display the standard deviation of unit prices per product.
-    - Compute the standard deviation of unit prices per customer-product pair (returned).
-  The results are displayed using Streamlit dataframes for interactive analysis.
-  Parameters:
-    df (pd.DataFrame): Input DataFrame containing at least the following columns:
-      - 'Product_Code'
-      - 'ProductName'
-      - 'Date'
-      - 'Sale_Amount'
-      - 'Season'
-      - 'Special_Day'
-      - 'Channel'
-      - 'Unit_Price(TL)'
-      - 'CustomerCode'
-  Returns:
-    pd.DataFrame: DataFrame with standard deviation of unit prices per customer-product pair,
-            with columns ['CustomerCode', 'Product_Code', 'Price_STD2'].
-  """
-  # Calculate last sale dates for each customer-product pair
-  last_sale_dates_product = (
-    df.groupby(['Product_Code', 'ProductName'])['Date']
-    .max()
-    .reset_index()
-    .rename(columns={'Date': 'Product_Last_Sale_Date'})
-  )
-  first_sale_dates_product = (
-    df.groupby(['Product_Code', 'ProductName'])['Date']
-    .min()
-    .reset_index()
-    .rename(columns={'Date': 'Product_First_Sale_Date'})
-  )
 
-  # Merge last and first sale dates with the base dataframe
-  df = df.merge(last_sale_dates_product, on=['Product_Code', 'ProductName'], how='left')
-  df = df.merge(first_sale_dates_product, on=['Product_Code', 'ProductName'], how='left')
+def get_first_last_sale_dates(df):
+  last_sale_dates = df.groupby('Product_Code')['Date'].max().reset_index().rename(columns={'Date': 'Product_Last_Sale_Date'})
+  first_sale_dates = df.groupby('Product_Code')['Date'].min().reset_index().rename(columns={'Date': 'Product_First_Sale_Date'})
+  return last_sale_dates, first_sale_dates
 
-  # Filter products with last sale date after or on 2024-06-01
-  df_filtered = df[df['Product_Last_Sale_Date'] >= "2024-06-01"]
-  
-  # Group and calculate seasonality results
-  seasonality_results = df_filtered.groupby(['ProductName','Product_Code', 'Season'])['Sale_Amount'].sum().unstack()
-  seasonality_results = seasonality_results.merge(
-      last_sale_dates_product,
-      on=['Product_Code', 'ProductName'],
-      how='left'
-  )
-  seasonality_results = seasonality_results.merge(
-      first_sale_dates_product,
-      on=['Product_Code', 'ProductName'],
-      how='left'
-  )
+def add_product_names(df_filtered):
+  return df_filtered[['Product_Code', 'ProductName']].drop_duplicates()
 
-  # Group and calculate special day results
-  special_day_results = df_filtered.groupby(['ProductName','Product_Code', 'Special_Day'])['Sale_Amount'].sum().unstack()
-  special_day_results= special_day_results.merge(
-    last_sale_dates_product,
-    on=['Product_Code', 'ProductName'],
-    how='left'
-  )
-  special_day_results= special_day_results.merge(
-    first_sale_dates_product,
-    on=['Product_Code', 'ProductName'],
-    how='left'
-  )
+def add_customer_names(df_filtered):
+  return df_filtered[['CustomerCode', 'CustomerName']].drop_duplicates()
 
-  # Group and calculate channel results
-  channel_results = df_filtered.groupby(['ProductName','Product_Code', 'Channel'])['Sale_Amount'].sum().unstack()
-  channel_results= channel_results.merge(
-    last_sale_dates_product,
-    on=['Product_Code', 'ProductName'],
-    how='left'
-  )
-  channel_results= channel_results.merge(
-    first_sale_dates_product,
-    on=['Product_Code', 'ProductName'],
-    how='left'
-  )
+def prepare_seasonality(df_filtered, last_sale_dates, first_sale_dates):
+    seasonality = df_filtered.groupby(['Product_Code', 'Season'])['Sale_Amount'].sum().unstack(fill_value=0)
+    seasonality = seasonality.reset_index()  # <-- Bunu ekle!
+    seasonality = seasonality.merge(last_sale_dates, on='Product_Code', how='left')
+    seasonality = seasonality.merge(first_sale_dates, on='Product_Code', how='left')
+    product_names = add_product_names(df_filtered)
+    seasonality = seasonality.merge(product_names, on='Product_Code', how='left')
+    seasonality['Analiz Sonucu'] = seasonality.apply(analyze_seasonality, axis=1, args=(df_filtered,))
+    return seasonality
 
-  # Calculate price standard deviation per product
-  price_std = df_filtered.groupby(['ProductName', 'Product_Code'])['Unit_Price(TL)'].std().reset_index().rename(
-    columns={'Unit_Price(TL)': 'Price_STD'}
-  )
-  # Merge sale dates with price_std
-  price_std = price_std.merge(
-      last_sale_dates_product,
-      on=['Product_Code', 'ProductName'],
-      how='left'
-  )
-  price_std = price_std.merge(
-      first_sale_dates_product,
-      on=['Product_Code', 'ProductName'],
-      how='left'
-  )
+def prepare_special_day(df_filtered, last_sale_dates, first_sale_dates):
+    # Satış toplamı (müşteri-ürün-özel gün bazında)
+    special_day = (
+        df_filtered.groupby(['CustomerCode', 'Product_Code', 'Special_Day'])['Sale_Amount']
+        .sum()
+        .unstack(fill_value=0)
+        .reset_index()
+    )
 
-  # Calculate price standard deviation per customer-product pair
-  price_std2= df_filtered.groupby(['CustomerCode', 'Product_Code'])['Unit_Price(TL)'].std().reset_index().rename(
-    columns={'Unit_Price(TL)': 'Price_STD2'}
-  )
+    # Müşteri-ürün-özel gün bazında ay sayısı
+    months = (
+        df_filtered.groupby(['CustomerCode', 'Product_Code', 'Special_Day'])['Date']
+        .apply(lambda x: x.dt.to_period('M').nunique())
+        .unstack(fill_value=0)
+        .reset_index()
+    )
+    months = months.rename(
+        columns={
+            True: 'True_months',
+            False: 'False_months'
+        }
+    )
 
-  # Display seasonality analysis in Streamlit
-  st.markdown("### Ürün Bazında Mevsimsellik Analizi")
-  st.dataframe(seasonality_results)
-  #plot_heatmap(seasonality_results, "Sezon", "Satış Miktarı", "Sezonsallık Analizi")
+    # special_day ile months'u birleştir
+    special_day = pd.merge(special_day, months, on=['CustomerCode', 'Product_Code'], how='left')
+    special_day['True_months'] = special_day['True_months'].fillna(0).astype(int)
+    special_day['False_months'] = special_day['False_months'].fillna(0).astype(int)
 
-  # Display special day analysis in Streamlit
-  st.markdown("### Ürün Bazında Özel Gün Analizi")
-  st.dataframe(special_day_results)
-  #plot_heatmap(special_day_results, "Özel Gün", "Satış Miktarı", "Özel Gün Analizi")
+    # Ürün bilgileri ekle
+    special_day = special_day.merge(last_sale_dates, on='Product_Code', how='left')
+    special_day = special_day.merge(first_sale_dates, on='Product_Code', how='left')
 
-  # Display channel analysis in Streamlit
-  st.markdown("### Ürün Bazında Kanal Analizi")
-  st.dataframe(channel_results)
-  #plot_heatmap(channel_results, "Kanal", "Satış Miktarı", "Kanal Analizi")
+    # Analiz Sonucu sütununu doğrudan burada hesapla
+    def calc_special_day_result(row):
+        vals = {True: row.get(True, 0), False: row.get(False, 0)}
+        true_months = row.get('True_months', 0)
+        false_months = row.get('False_months', 0)
 
-  # Display price effect analysis in Streamlit
-  st.markdown("### Ürün Bazında Fiyat Etkisi Analizi")
-  st.dataframe(price_std)
-  #plot_heatmap(price_std, "Ürün", "Fiyat Standart Sapması", "Fiyat Etkisi Analizi")
-  return price_std2
+        # Hiç satış yoksa
+        if (pd.isna(vals[True]) or vals[True] == 0) and (pd.isna(vals[False]) or vals[False] == 0):
+            return "Hiç Özel Gün Satışı Yok"
+        if (vals[False] == 0 or pd.isna(vals[False])) and (vals[True] > 0):
+            return "Sadece Özel Günde satılanlar"
+        if (vals[True] == 0 or pd.isna(vals[True])) and (vals[False] > 0):
+            return "Hiç Özel Gün Satışı Yok"
 
-# trend+volatility dataframe ile price_std birleştir  
+        true_avg = vals[True] / true_months if true_months > 0 else 0
+        false_avg = vals[False] / false_months if false_months > 0 else 0
 
-def check_price_and_sales(combined_df_customer_product, price_std):
-  """
-  Analyzes the balance between price volatility and sales fluctuation for customer-product pairs.
-  This function merges customer-product sales data with price standard deviation data, categorizes each pair
-  based on price volatility (Price_STD2) and coefficient of variation (coef_var), and visualizes the results
-  in a scatter plot. The function also displays the categorized data in a Streamlit dataframe.
-  Parameters:
-    combined_df_customer_product (pd.DataFrame): DataFrame containing sales data for customer-product pairs.
-    price_std (pd.DataFrame): DataFrame containing price standard deviation and coefficient of variation
-          for customer-product pairs.
-  Returns:
-    pd.DataFrame: A DataFrame with columns ["CustomerCode", "Product_Code", "Price_STD2", "coef_var",
-    "Last_Sale_Date", "Kategori"], sorted by price volatility and sales fluctuation.
-  """
-  # Merge combined_df_customer_product with price_std on CustomerCode and Product_Code
-  merged_df = pd.merge(combined_df_customer_product, price_std, on=["CustomerCode", "Product_Code"], how="left")
-  merged_df.sort_values(by="Last_Sale_Date", ascending=True, inplace=True)
-  merged_df.sort_values(by="Price_STD2", ascending=True, inplace=True)
-  merged_df.drop_duplicates(subset=["CustomerCode", "Product_Code"], inplace=True)
+        if false_avg > true_avg:
+            return "Özel Günlerde Azalış"
+        elif false_avg < true_avg:
+            return "Özel Günlerde Artış"
+        else:
+            return "Fark Yok"
 
-  # Create a new column combining CustomerCode and Product_Code
-  merged_df["Customer_Product"] = merged_df["CustomerCode"] + "-" + merged_df["Product_Code"]
+    special_day['Analiz Sonucu'] = special_day.apply(calc_special_day_result, axis=1)
+    special_day.drop(columns=['True_months', 'False_months'], inplace=True)
+    product_names = add_product_names(df_filtered)
+    special_day = special_day.merge(product_names, on='Product_Code', how='left')
+    customer_names = add_customer_names(df_filtered)
+    special_day = special_day.merge(customer_names, on='CustomerCode', how='left')
+    print(special_day.columns)
+    return special_day
 
-  # Categorize products based on Price_STD and coef_var
-  def categorize(row):
-    # High risk if both price volatility and sales fluctuation are high
-    if row["Price_STD2"] > 1.5 and row["coef_var"] > 0.6:
-      return "Yüksek Risk"
-    # Price volatile if price volatility is high or both are moderately high
-    elif (row["Price_STD2"] > 0.5 and row["coef_var"] > 0.4) or row["Price_STD2"] > 1.5:
-      return "Fiyat Dalgalı"
-    # Otherwise, considered balanced
+def prepare_channel(df_filtered, last_sale_dates, first_sale_dates):
+  channel = df_filtered.groupby(['Product_Code', 'Channel'])['Sale_Amount'].sum().unstack()
+  channel = channel.merge(last_sale_dates, on='Product_Code', how='left')
+  channel = channel.merge(first_sale_dates, on='Product_Code', how='left')
+  return channel
+
+def prepare_price_std(df_filtered, last_sale_dates, first_sale_dates):
+  #st.markdown("<h2 style='font-size: 18px; color: #000;'>Bu analizde ürünlere ait fiyatların değişkenlik oranları ölçülmüştür.</h2>", unsafe_allow_html=True)
+  price_std = df_filtered.groupby('Product_Code')['Unit_Price(TL)'].std().reset_index().rename(columns={'Unit_Price(TL)': 'Price_STD'})
+  price_std = price_std.merge(last_sale_dates, on='Product_Code', how='left')
+  price_std = price_std.merge(first_sale_dates, on='Product_Code', how='left')
+  return price_std
+
+def prepare_price_std2(df_filtered):
+  #st.markdown("<h2 style='font-size: 18px; color: #000;'>Bu analizde müşteri-ürün çiftlerine ait fiyatların değişkenlik oranları ölçülmüştür.</h2>", unsafe_allow_html=True)
+  return df_filtered.groupby(['CustomerCode', 'Product_Code'])['Unit_Price(TL)'].std().reset_index().rename(columns={'Unit_Price(TL)': 'Price_STD2'})
+
+def display_analysis(title, subtitle, df):
+  st.markdown(f"<h2 style='font-size: 20px; color: #d32f2f;'>{title}</h2>", unsafe_allow_html=True)
+  st.markdown(f"<h3 style='font-size: 18px; color: #000;'>{subtitle}</h3>", unsafe_allow_html=True)
+  st.dataframe(df)
+
+def check_seasonality_specialday_channel_price(df, option=None):
+    last_sale_dates, first_sale_dates = get_first_last_sale_dates(df)
+    df = df.merge(last_sale_dates, on='Product_Code', how='left')
+    df = df.merge(first_sale_dates, on='Product_Code', how='left')
+    df_filtered = df[df['Product_Last_Sale_Date'] >= "2024-01-01"]
+
+    subtitle = "Bu analizde sadece 2024-2025 yıllarında aktif satışı olan ürünler yer almaktadır."
+
+    # Eğer ihracat ise seasonality ve special_day analizlerini gösterme
+    if option in ["İhracat-Dipsos/Sachet", "İhracat-Diğer Ürünler"]:
+        channel = prepare_channel(df_filtered, last_sale_dates, first_sale_dates)
+        price_std = prepare_price_std(df_filtered, last_sale_dates, first_sale_dates)
+        price_std2 = prepare_price_std2(df_filtered)
+        # display_analysis("Ürün Bazında Kanal Etkisi", subtitle, channel)
+        # display_analysis("Ürün Bazında Fiyat Etkisi :", subtitle, price_std2)
+        return price_std2
     else:
-      return "Dengeli"
+        seasonality = prepare_seasonality(df_filtered, last_sale_dates, first_sale_dates)
+        print("seasonality columns:", seasonality.columns)
+        print("last_sale_dates columns:", last_sale_dates.columns)
+        print(seasonality['Product_Code'].dtype)
+        print(last_sale_dates['Product_Code'].dtype)
+        special_day = prepare_special_day(df_filtered, last_sale_dates, first_sale_dates)
+        channel = prepare_channel(df_filtered, last_sale_dates, first_sale_dates)
+        price_std = prepare_price_std(df_filtered, last_sale_dates, first_sale_dates)
+        price_std2 = prepare_price_std2(df_filtered)
+        #display_analysis("Ürün Bazında Mevsimsellik Etkisi : ", subtitle, seasonality)
+        #display_analysis("Ürün Bazında Özel Gün Etkisi", subtitle, special_day)
+        # display_analysis("Ürün Bazında Kanal Etkisi", subtitle, channel)
+        #display_analysis("Ürün Bazında Fiyat Etkisi :", subtitle, price_std2)
+        return price_std2
 
-  merged_df["Kategori"] = merged_df.apply(categorize, axis=1)
+def check_price_and_sales(combined_df_customer_product, price_std2, p_thresh=0.8, c_thresh=0.8):
+    """
+    Analyze price volatility and sales fluctuation for customer-product pairs using dynamic thresholds.
+    Returns categorized DataFrame.
+    """
+    merged_df = pd.merge(combined_df_customer_product, price_std2, on=["CustomerCode", "Product_Code"], how="left")
+    merged_df.sort_values(by=["Last_Sale_Date", "Price_STD2"], ascending=True, inplace=True)
+    merged_df.drop_duplicates(subset=["CustomerCode", "Product_Code"], inplace=True)
+    merged_df["Customer_Product"] = merged_df["CustomerCode"] + "-" + merged_df["Product_Code"]
 
-  # Create a scatter plot
-  fig, ax = plt.subplots(figsize=(10, 7))
-  colors = {
-    "Yüksek Risk": "red",
-    "Fiyat Dalgalı": "orange",
-    "Dengeli": "green"
-  }
+    # 🔹 Dinamik eşik değerleri buradan alınır
+    price_high = merged_df["Price_STD2"].quantile(p_thresh)
+    coef_high = merged_df["coef_var"].quantile(c_thresh)
+    price_median = merged_df["Price_STD2"].quantile(0.5)
+    coef_median = merged_df["coef_var"].quantile(0.5)
 
-  # Plot each category with a different color
-  for kategori, group in merged_df.groupby("Kategori"):
-    ax.scatter(group["Price_STD2"], group["coef_var"], label=kategori, color=colors[kategori], s=100)
+    # 🔹 Dinamik categorization fonksiyonu
+    def categorize_dynamic(row):
+        if row["Price_STD2"] > price_high and row["coef_var"] > coef_high:
+            return "Yüksek Risk"
+        elif row["Price_STD2"] > price_median and row["coef_var"] > coef_median:
+            return "Fiyat Dalgalı"
+        else:
+            return "Dengeli"
 
-  ax.set_xlabel("Price_STD (Fiyat Oynaklığı)", fontsize=12)
-  ax.set_ylabel("CV (Satış Dalgalanması)", fontsize=12)
-  ax.set_title("Fiyat vs Satış Dalgalanması Grafiği", fontsize=14)
-  ax.legend(title="Kategori")
-  ax.grid(True)
+    merged_df["Kategori"] = merged_df.apply(categorize_dynamic, axis=1)
 
-  # Display the scatter plot in Streamlit
-  st.pyplot(fig)
+    st.markdown("<h1 style='font-size: 24px; color: #d32f2f;'>Fiyat Değişimlerinin Satışa Etkisi Analizi</h1>", unsafe_allow_html=True)
+    st.markdown("Bu analizde 2024 ve 2025 yıllarında aktif satışı olan ürünler bazında hazırlanmıştır.Satışlardaki değişim oranlarının fiyatlardaki değişim oranlarına bağlılığı incelenmiştir.")
+    st.markdown("➤Yüksek Risk :Hem ürün fiyatında hem de satış miktarında yüksek dalgalanma gözlemleniyor.Bu, fiyat istikrarsızlığı ve satış öngörülemezliği anlamına gelir.")
+    st.markdown("➤Fiyat Dalgalı :Ürün fiyatında belirgin dalgalanma var, ancak satış dalgalanması orta seviyede.Fiyat değişiklikleri satışlara tam olarak yansımamış olabilir.")
+    st.markdown("➤Dengeli :Hem fiyat hem de satış miktarı istikrarlı.Fiyat ve satışlar arasında büyük bir oynaklık yok.")
+    with st.expander("📊 Fiyat ve Satış Değişkenliği Segmentasyon Kuralları"):
+      st.markdown(f"""
+      Her müşteri-ürün çifti için:
 
-  # Display the merged dataframe in Streamlit
-  st.markdown("### Fiyat ve Satış Dengesi Analizi")
-  st.dataframe(merged_df[["CustomerCode", "Product_Code", "Price_STD2", "coef_var", "Last_Sale_Date", "Kategori"]])
+      - **Fiyat değişkenliği** → `Price_STD2` (fiyatların standart sapması)  
+      - **Satış değişkenliği** → `coef_var` (satış miktarlarının varyasyon katsayısı)
 
-  # Sort and return the dataframe
-  merged_df.sort_values(by=["Price_STD2", "coef_var"], ascending=True, inplace=True)
-  return merged_df[["CustomerCode", "Product_Code", "Price_STD2", "coef_var", "Last_Sale_Date", "Kategori"]]
+      Bu iki metriğe göre segmentasyon yapılır. Eşikler, ilgili kolonların dağılımına göre **dinamik olarak** belirlenir:
+
+      ---
+
+      🔴 **Yüksek Risk**  
+      • `Price_STD2 > {p_thresh * 100:.0f}. yüzdelik dilim` **ve** `coef_var > {c_thresh * 100:.0f}. yüzdelik dilim`  
+      • **Anlamı:** Fiyat **ve** satışlar en dalgalı %20’lik dilimde. Öngörülemezlik yüksek.
+
+      🟠 **Fiyat Dalgalı**  
+      • `Price_STD2 > medyan` **ve** `coef_var > medyan`  
+      • **Anlamı:** Fiyatlar ve satışlar orta-üst seviyede dalgalanıyor. Denge kırılgan.
+
+      🟢 **Dengeli**  
+      • Diğer tüm durumlar  
+      • **Anlamı:** Hem fiyatlar hem satışlar stabil. Risk düşük.
+      """)
+    merged_df.rename(columns={
+        "CustomerCode": "Müşteri Kodu",
+        "CustomerName": "Müşteri Adı",
+        "Product_Code": "Ürün Kodu",
+        "ProductName": "Ürün Adı",
+        "Last_Sale_Date": "Son Satış Tarihi"
+    }, inplace=True)
+    def highlight_fiyat_dalgalı(val):
+      if val == "Yüksek Risk":
+          return "background-color: #FFB3B3"
+      return ""
+    display_df = merged_df[["Müşteri Kodu", "Müşteri Adı", "Ürün Kodu", "Ürün Adı", "Son Satış Tarihi", "Kategori"]]
+
+    # Styler ile 'Kategori' sütununda koşullu renklendirme uygula
+    styled = display_df.style.applymap(highlight_fiyat_dalgalı, subset=["Kategori"])
+
+    st.write(styled)
+
+
+    merged_df.sort_values(by=["Price_STD2", "coef_var"], ascending=True, inplace=True)
+    merged_df.rename(columns={
+      "Müşteri Kodu": "CustomerCode",
+      "Müşteri Adı": "CustomerName",
+      "Ürün Kodu": "Product_Code",
+      "Ürün Adı": "ProductName",
+      "Son Satış Tarihi": "Last_Sale_Date"
+    }, inplace=True)
+    return merged_df[["CustomerCode", "CustomerName", "Product_Code", "ProductName", "Price_STD2", "coef_var", "Last_Sale_Date", "Kategori"]]

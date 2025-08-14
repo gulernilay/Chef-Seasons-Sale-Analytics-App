@@ -29,7 +29,7 @@ def top5_products_per_season(df, years=[2024, 2025]):
         sns.barplot(data=top_products, x='Season', y='Sale_Amount', hue='ProductName', ax=ax)
         # ax.set_title(f"{year} – Sezon Bazında En Çok Satılan 5 Ürün", fontsize=14)
         ax.set_xlabel("Sezon", fontsize=12)
-        ax.set_ylabel("Toplam Satış (Adet)", fontsize=12)
+        ax.set_ylabel("Kaç Kez Sipariş Geçildi", fontsize=12)
         ax.yaxis.set_major_formatter(ScalarFormatter(useMathText=True))
         ax.ticklabel_format(style='plain', axis='y')
         ax.grid(axis='y')

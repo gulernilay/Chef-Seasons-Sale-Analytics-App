@@ -70,6 +70,23 @@ def combine_trend_volatility_results(trend_df_customer_product, volatility_df_cu
         - Segmentation is performed using the classify_segment function.
         - The results are displayed using Streamlit's dataframe component.
     """
+
+    # Segment açıklamaları
+    segment_descriptions = {
+        "Stabil Büyüyen Müşteri - Ürünler": "Satışları düşük dalgalanma ile düzenli artan çiftlerdir. Güvenli büyüme alanıdır, yatırım ve kapasite artırımı düşünülebilir.",
+        "Stabil Düşüş Gösteren Müşteri - Ürünler": "Satışları düşük dalgalanma ile düzenli azalan çiftlerdir. Önlem (kampanya, müşteri ziyareti, ürün revizyonu) alınmalıdır.",
+        "Sabit Satış Trendine Sahip Müşteri - Ürünler": "Satışları düşük dalgalanma ve değişmeyen trend gösterir. Öngörülebilir ve planlaması kolay segmenttir.",
+        "İstikrarlı Büyüyen Müşteri - Ürünler": "Orta düzeyde dalgalanma ile büyüyen çiftlerdir. Fırsatları büyütmek için destekleyici aksiyonlar alınabilir.",
+        "İstikrarlı Düşüş Gösteren Müşteri - Ürünler": "Orta düzeyde dalgalanma ile düşüşte olan çiftlerdir. Kaybı önlemek için hızlı aksiyon alınmalıdır.",
+        "İstikrarlı Stabil Müşteri - Ürünler": "Orta dalgalanma, değişmeyen trend. Düşük riskli, stabil katkı sağlayan segmenttir.",
+        "Dalgalı Ancak Büyüyen Müşteri - Ürünler": "Yüksek dalgalanma ile büyüyen çiftlerdir. Fırsat ve risk bir aradadır; stok ve finansal planlama dikkat gerektirir.",
+        "Dalgalı ve Düşüş Gösteren Müşteri - Ürünler": "Yüksek dalgalanma ve düşüşte olan çiftlerdir. En riskli segmenttir, gerekirse ürün/müşteri portföyü gözden geçirilmelidir.",
+        "Dalgalı Stabil Müşteri - Ürünler": "Yüksek dalgalanma, değişmeyen trend. Öngörülmesi zor, dikkatle izlenmesi gereken segmenttir.",
+        "Pasif Durumdaki Müşteri - Ürünler": "Son 6 aydır satış olmayan çiftlerdir. Müşteri kaybı veya ürünün pazardan çekilmesi riski değerlendirilmelidir.",
+        "Veri Eksikliği Olan Müşteri - Ürünler": "Analiz için yeterli veri olmayan çiftlerdir. Veri kalitesini artırmak için süreçler gözden geçirilmelidir.",
+        "Tanımlanamayan Ürünler": "Segment kurallarına uymayan veya eksik verili müşteri-ürün çiftleri."
+    }
+
     # Merge trend and volatility results on customer and product codes
     combined_df_customer_product = pd.merge(
         trend_df_customer_product, 
@@ -96,10 +113,4 @@ def combine_trend_volatility_results(trend_df_customer_product, volatility_df_cu
     # Sort by segment for better display
     combined_df_customer_product.sort_values(by="Segment", ascending=False, inplace=True)
 
-    # Display results in Streamlit
-    st.markdown("### MÜŞTERİ-ÜRÜN SEGMENTASYONU")
-    columns_to_show = ['CustomerCode', 'CustomerName', 'Product_Code', 'ProductName', 'Last_Sale_Date', 'Segment']
-    st.dataframe(combined_df_customer_product[columns_to_show].reset_index(drop=True))
-
     return combined_df_customer_product
-    

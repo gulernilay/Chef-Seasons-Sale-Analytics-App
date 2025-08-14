@@ -2,13 +2,9 @@
 import pandas as pd 
 import numpy as np
 
-
-import pandas as pd 
-import numpy as np
-
 def yıllık_satış_rakamları(df):
     df_test = df.copy()
-    mask = df[df['Year'].isin([2024, 2025])]
+    mask = df[df['Year'].isin([2023,2024, 2025])]
     pairs = mask[['CustomerCode', 'Product_Code']].drop_duplicates()
     filtered = df.merge(pairs, on=['CustomerCode', 'Product_Code'], how='inner')
     filtered['Year'] = filtered['Date'].dt.year
@@ -40,6 +36,17 @@ def yıllık_satış_rakamları(df):
         .reset_index()
     )
     monthly_sales = monthly_sales.merge(last_sales, on=['CustomerCode', 'Product_Code'], how='left')
+    monthly_sales.rename(columns={
+        'CustomerCode': 'Müşteri Kodu',
+        'Product_Code': 'Ürün Kodu',
+        'CustomerName': 'Müşteri Adı',
+        'ProductName': 'Ürün Adı',
+        "Last_Sale_Date": 'Son Satış Tarihi'
+    }, inplace=True)
+    # İstenilen sütun sırasını ayarla
+    first_cols = ['Müşteri Kodu', 'Müşteri Adı', 'Ürün Kodu', 'Ürün Adı']
+    other_cols = [col for col in monthly_sales.columns if col not in first_cols]
+    monthly_sales = monthly_sales[first_cols + other_cols]
 
     return monthly_sales
 

@@ -73,7 +73,15 @@ def sales_revenue_product_customer(df):
 
     # 7. Streamlit üzerinden göster
     st.pyplot(fig)
-
+    summary.rename(columns={
+        'CustomerName': 'Müşteri Adı',
+        'ProductName': 'Ürün Adı',
+        'Sales_Count': 'Toplam Satılan Adet',
+        'Total_Revenue': 'Tüm Satışlardan Sağlanan Toplam Gelir (₺)',
+        'Avg_Revenue_Per_Sale': 'Satış Başına Ortalama Gelir (₺)',
+        'Last_Sale_Date': 'Son Satış Tarihi'    
+    }, inplace=True)
+    summary = summary[['Müşteri Adı', 'Ürün Adı','Satış Başına Ortalama Gelir (₺)', 'Son Satış Tarihi', 'Segment']]
     # Opsiyonel: tablo olarak da göster
     st.dataframe(summary.sort_values(by='Segment'))
 

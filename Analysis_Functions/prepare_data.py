@@ -40,11 +40,32 @@ def show_data(df):
     """
     print("İlk 5 satır:",df.head(5))
     print("Sütunlar:",df.columns)
+    return df 
     
 def prepare_data(df):
     #Create New Columns 
-    df["InvoiceDate"].rename("Date", inplace=True)
-    
+    df.rename(
+        columns={
+            "InvoiceDate": "Date",
+            "CurrAccCode": "CustomerCode",
+            "CurrAccDescription": "CustomerName",
+            "ItemCode": "Product_Code",
+            "ItemDescription": "ProductName",
+            "adet": "Sale_Amount",
+            "Doc_Price": "Unit_Price(TL)",
+            "usd_price": "Unit_price(dolar)",
+            "lbl": "Label",
+            "CustomerAtt01desc": "Channel"
+        },
+        inplace=True
+    )
+    df.drop(
+        columns=[
+            "fatura_sayi", "Loc_Price", "Doc_currencyCode", "Doc_Amount",
+            "Doc_Amount_usd_all", "CustomerAtt01", "Türkiye/Ihracat"
+        ],
+        inplace=True
+    )
     df['Date'] = pd.to_datetime(df['Date'])
     df['Year'] = df['Date'].dt.year
     df['Month'] = df['Date'].dt.month
@@ -115,17 +136,17 @@ def create_special_day_data(df):
     Returns:
         pandas.DataFrame: The input DataFrame with an added 'Special_Day' boolean column.
     """
-    ramazan_bayrami = {
-        2013: "Ağustos", 2014: "Temmuz", 2015: "Temmuz", 2016: "Temmuz", 2017: "Haziran",
-        2018: "Haziran", 2019: "Haziran", 2020: "Mayıs", 2021: "Mayıs", 2022: "Mayıs",
-        2023: "Nisan", 2024: "Nisan", 2025: "Mart", 2026: "Şubat", 2027: "Şubat",
-        2028: "Ocak", 2029: "Aralık", 2030: "Kasım"
+    ramazan_bayrami= {
+        2013: "Temmuz", 2014: "Haziran", 2015: "Haziran", 2016: "Haziran", 2017: "Mayıs",
+        2018: "Mayıs", 2019: "Mayıs", 2020: "Nisan", 2021: "Nisan", 2022: "Nisan",
+        2023: "Mart", 2024: "Mart", 2025: "Şubat", 2026: "Ocak", 2027: "Ocak",
+        2028: "Aralık", 2029: "Kasım", 2030: "Ekim"
     }
     kurban_bayrami = {
-        2013: "Ekim", 2014: "Ekim", 2015: "Eylül", 2016: "Eylül", 2017: "Eylül",
-        2018: "Ağustos", 2019: "Ağustos", 2020: "Temmuz", 2021: "Temmuz", 2022: "Temmuz",
-        2023: "Haziran", 2024: "Haziran", 2025: "Haziran", 2026: "Mayıs", 2027: "Mayıs",
-        2028: "Nisan", 2029: "Mart", 2030: "Şubat"
+        2013: "Eylül", 2014: "Eylül", 2015: "Ağustos", 2016: "Ağustos", 2017: "Ağustos",
+        2018: "Temmuz", 2019: "Temmuz", 2020: "Haziran", 2021: "Haziran", 2022: "Haziran",
+        2023: "Mayıs", 2024: "Mayıs", 2025: "Mayıs", 2026: "Nisan", 2027: "Nisan",
+        2028: "Mart", 2029: "Şubat", 2030: "Ocak"
     }
     month_to_number = {
         "Ocak": 1, "Şubat": 2, "Mart": 3, "Nisan": 4, "Mayıs": 5, "Haziran": 6,

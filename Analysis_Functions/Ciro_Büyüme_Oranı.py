@@ -49,6 +49,7 @@ def _calculate_active_months(df, group_cols):
   result['Total_Months'] = ((result['Last_Sale_Date'].dt.to_period('M') - result['First_Sale_Date'].dt.to_period('M')).apply(lambda x: x.n) + 1)
   # Calculate percentage of active months
   result['Active_Months_Percentage'] = (result['Active_Months'] / result['Total_Months'] * 100).round(2)
+  result.rename(columns={"CustomerName": "Müşteri Adı", "ProductName": "Ürün Adı"}, inplace=True)
   return result
 
 def _add_category_and_rename(result, regular_label, irregular_label):
